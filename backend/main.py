@@ -45,7 +45,7 @@ Base.metadata.create_all(bind=engine)
 # ----------------------------------------------------------------------------
 app = FastAPI(
     title="ApexGrid F1 Analytics API",
-    description="Full-stack FastAPI backend for 2021–present F1 standings, results, telemetry & paddock news.",
+    description="Full-stack FastAPI backend for F1 standings, results, telemetry, and paddock news.",
     version="2.0.0",
 )
 
@@ -57,10 +57,10 @@ allowed_origins = [
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins + ["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "HEAD", "OPTIONS"],
+    allow_headers=["Accept", "Content-Type"],
 )
 
 JOLPICA_BASE = "https://api.jolpi.ca/ergast/f1"
@@ -98,6 +98,15 @@ def write_db_cache(key: str, data: Any) -> None:
     finally:
         db.close()
 
+
+_LAST_FORCED_REFRESH: Dict[str, float] = {}
+
+def enforce_refresh_cooldown(key: str, cooldown_seconds: int = 60) -> None:
+    now = time.monotonic()
+    previous = _LAST_FORCED_REFRESH.get(key)
+    if previous is not None and now - previous < cooldown_seconds:
+        raise HTTPException(status_code=429, detail="Refresh cooldown active. Please retry in 60 seconds.")
+    _LAST_FORCED_REFRESH[key] = now
 
 async def fetch_json_cached(
     url: str,
@@ -146,6 +155,7 @@ async def get_latest_season():
 @app.get("/api/seasons/{year}/bundle")
 async def get_season_bundle(year: int, refresh: bool = False):
     '''Fetches drivers standings, constructors standings, and calendar in one call.'''
+    enforce_refresh_cooldown(f"season:{year}")
     if year < 2021 or year > 2035:
         raise HTTPException(status_code=400, detail="Season year out of supported range.")
 
@@ -192,6 +202,11 @@ async def get_season_bundle(year: int, refresh: bool = False):
 @app.get("/api/seasons/{year}/races/{round_num}")
 async def get_race_details(year: int, round_num: str, refresh: bool = False):
     '''Fetches race results, qualifying splits, and pit stops for a Grand Prix.'''
+    enforce_refresh_cooldown(f"race:{year}:{round_num}")
+    if year < 2021 or year > 2035:
+        raise HTTPException(status_code=400, detail="Year must be between 2021 and 2035.")
+    if not round_num.isdigit() or not 1 <= int(round_num) <= 30:
+        raise HTTPException(status_code=400, detail="Round must be a number between 1 and 30.")
     ttl = 120 if year >= datetime.now().year else 86400
     urls = [
         f"{JOLPICA_BASE}/{year}/{round_num}/results.json",
@@ -230,6 +245,13 @@ async def get_race_details(year: int, round_num: str, refresh: bool = False):
 @app.get("/api/seasons/{year}/h2h")
 async def get_head_to_head(year: int, driver1: str = Query(...), driver2: str = Query(...)):
     '''Compares two drivers race-by-race across a season.'''
+    if year < 2021 or year > 2035:
+        raise HTTPException(status_code=400, detail="Year must be between 2021 and 2035.")
+    valid_id = lambda value: 1 <= len(value) <= 40 and all(c.isalnum() or c in "_-" for c in value)
+    if not valid_id(driver1) or not valid_id(driver2):
+        raise HTTPException(status_code=400, detail="Invalid driver ID.")
+    if driver1 == driver2:
+        raise HTTPException(status_code=400, detail="Choose two different drivers.")
     ttl = 300 if year >= datetime.now().year else 86400
     u1 = f"{JOLPICA_BASE}/{year}/drivers/{driver1}/results.json?limit=30"
     u2 = f"{JOLPICA_BASE}/{year}/drivers/{driver2}/results.json?limit=30"
@@ -264,6 +286,8 @@ async def get_driver_headshots():
 
 @app.get("/api/telemetry/sessions")
 async def get_telemetry_sessions(year: int):
+    if year < 2020 or year > 2035:
+        raise HTTPException(status_code=400, detail="Year must be between 2020 and 2035.")
     try:
         res = await fetch_json_cached(f"{OPENF1_BASE}/sessions?year={year}&session_name=Race", ttl_seconds=1800)
         return {"sessions": res["data"] if isinstance(res["data"], list) else [], "source": res["source"]}
@@ -273,6 +297,8 @@ async def get_telemetry_sessions(year: int):
 
 @app.get("/api/telemetry/stints")
 async def get_telemetry_stints(session_key: str):
+    if not session_key.isdigit() or not 1 <= len(session_key) <= 20:
+        raise HTTPException(status_code=400, detail="Invalid telemetry session key.")
     try:
         s_res, d_res = await asyncio.gather(
             fetch_json_cached(f"{OPENF1_BASE}/stints?session_key={session_key}", ttl_seconds=3600),
@@ -286,6 +312,7 @@ async def get_telemetry_stints(session_key: str):
 @app.get("/api/news")
 async def get_live_f1_news(refresh: bool = False):
     '''Fetches and parses live F1 RSS XML directly on the backend (zero rss2json limits).'''
+    enforce_refresh_cooldown("news")
     cache_key = "rss_f1_news_xml"
     if not refresh:
         cached = read_db_cache(cache_key, ttl_seconds=600)
@@ -323,3 +350,4 @@ async def get_live_f1_news(refresh: bool = False):
         return {"articles": items, "source": "live"}
     except Exception:
         return {"articles": [], "source": "fallback"}
+

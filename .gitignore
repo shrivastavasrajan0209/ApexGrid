@@ -3,10 +3,15 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
 *.db
 .env
+.env.*
+!.env.example
 
 # Node / Vite
 node_modules/
 dist/
-.env.local
+
+# Backups and local files
+*.bak

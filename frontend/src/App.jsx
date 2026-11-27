@@ -1,17 +1,6 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-  Cell,
-  LineChart,
-  Line,
-  Legend,
-} from 'recharts';
+import React, { useState, useEffect, useMemo, useCallback, useRef, Suspense } from 'react';
+
+const DashboardCharts = React.lazy(() => import('./DashboardCharts.jsx'));
 import {
   Trophy,
   Flag,
@@ -216,7 +205,7 @@ const CIRCUITS_DB = [
     ],
     keyTurns: [
       { num: 9, name: 'Copse Corner', speed: '295 km/h', gear: '7th', x: 342, y: 98, note: 'High-speed right-hander taken near flat-out.' },
-      { num: 10, name: 'Maggotts–Becketts', speed: '255 km/h', gear: '6th', x: 426, y: 145, note: 'Iconic high-speed aero direction-change sequence.' },
+      { num: 10, name: 'Maggotts“Becketts', speed: '255 km/h', gear: '6th', x: 426, y: 145, note: 'Iconic high-speed aero direction-change sequence.' },
       { num: 15, name: 'Stowe', speed: '185 km/h', gear: '4th', x: 306, y: 192, note: 'Key overtaking zone after Hangar Straight.' },
     ],
   },
@@ -266,7 +255,7 @@ const CIRCUITS_DB = [
   },
   {
     id: 'madring',
-    name: 'MADRING — Madrid Circuit',
+    name: 'MADRING ” Madrid Circuit',
     gp: 'Spanish Grand Prix (Madrid)',
     country: 'Spain',
     city: 'Madrid',
@@ -304,7 +293,7 @@ const CIRCUITS_DB = [
     ],
     keyTurns: [
       { num: 1, name: 'Main Straight Right', speed: '115 km/h', gear: '3rd', x: 294, y: 198, note: 'Primary overtaking spot under the floodlights.' },
-      { num: 12, name: 'Triple-Apex Right (T12–T14)', speed: '275 km/h', gear: '7th', x: 422, y: 148, note: 'Sustained 5G+ front-left tire load.' },
+      { num: 12, name: 'Triple-Apex Right (T12“T14)', speed: '275 km/h', gear: '7th', x: 422, y: 148, note: 'Sustained 5G+ front-left tire load.' },
     ],
   },
   {
@@ -407,21 +396,6 @@ function DriverAvatar({ driver, teamColor = '#E10600', size = 'sm', headshots = 
       ) : (
         <span className="font-mono font-black text-white">{code || 'F1'}</span>
       )}
-    </div>
-  );
-}
-
-function CustomTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-[#0B0D12]/95 border border-[#2A3347] rounded-lg px-3 py-2 text-xs shadow-xl">
-      <div className="font-bold text-white mb-1">{payload[0]?.payload?.fullName || label}</div>
-      {payload.map((p, i) => (
-        <div key={i} className="flex justify-between gap-4 font-mono text-[#CBD5E1]">
-          <span>{p.name}</span>
-          <span className="font-bold text-white">{p.value}</span>
-        </div>
-      ))}
     </div>
   );
 }
@@ -722,7 +696,7 @@ export default function App() {
                   {backendOnline ? `FastAPI Connected (${dataSource})` : 'Direct Fallback Mode'}
                 </span>
               </div>
-              <p className="text-[11px] font-mono text-[#94A3B8]">Full-Stack F1 Hub • 2021–{availableSeasons[availableSeasons.length - 1]}</p>
+              <p className="text-[11px] font-mono text-[#94A3B8]">Full-Stack F1 Hub • 2021“{availableSeasons[availableSeasons.length - 1]}</p>
             </div>
           </div>
 
@@ -813,7 +787,7 @@ export default function App() {
                 <div>
                   <div className="text-[11px] uppercase text-[#94A3B8]">Drivers Leader ({season})</div>
                   <div className="text-lg font-bold">
-                    {drivers[0] ? `${drivers[0].Driver.givenName} ${drivers[0].Driver.familyName}` : '—'}
+                    {drivers[0] ? `${drivers[0].Driver.givenName} ${drivers[0].Driver.familyName}` : '”'}
                   </div>
                   <div className="text-xs font-mono text-emerald-400">
                     {drivers[0]?.points || 0} pts • {drivers[0]?.wins || 0} Wins
@@ -823,7 +797,7 @@ export default function App() {
 
               <div className="bg-[#131722] border border-[#23293A] rounded-xl p-5">
                 <div className="text-[11px] uppercase text-[#94A3B8]">Constructors Leader</div>
-                <div className="text-lg font-bold mt-1">{constructors[0]?.Constructor?.name || '—'}</div>
+                <div className="text-lg font-bold mt-1">{constructors[0]?.Constructor?.name || '”'}</div>
                 <div className="text-xs font-mono text-amber-400 mt-1">
                   {constructors[0]?.points || 0} pts • {constructors[0]?.wins || 0} Wins
                 </div>
@@ -844,19 +818,9 @@ export default function App() {
             <div className="bg-[#131722] border border-[#23293A] rounded-xl p-5">
               <h3 className="text-sm font-bold uppercase tracking-wider mb-4">Top 10 Drivers Championship Points</h3>
               <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={driverChartData} layout="vertical" margin={{ left: 0, right: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#1E2536" horizontal={false} />
-                    <XAxis type="number" stroke="#64748B" tick={{ fill: '#94A3B8', fontSize: 11 }} />
-                    <YAxis dataKey="name" type="category" stroke="#64748B" tick={{ fill: '#FFF', fontSize: 11, fontFamily: 'monospace' }} width={42} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="points" radius={[0, 6, 6, 0]} barSize={18}>
-                      {driverChartData.map((d, idx) => (
-                        <Cell key={idx} fill={d.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<div className="h-72 animate-pulse bg-[#0B0D12] rounded-lg" />}>
+                  <DashboardCharts type="drivers" data={driverChartData} />
+                </Suspense>
               </div>
             </div>
 
@@ -981,7 +945,7 @@ export default function App() {
                     qualifying.map((q) => (
                       <div key={q.Driver?.driverId} className="flex justify-between border-b border-[#1D2230] py-2">
                         <span>P{q.position} {q.Driver?.familyName}</span>
-                        <span className="text-emerald-400">Q3: {q.Q3 || q.Q2 || q.Q1 || '—'}</span>
+                        <span className="text-emerald-400">Q3: {q.Q3 || q.Q2 || q.Q1 || '”'}</span>
                       </div>
                     ))
                   )}
@@ -1062,17 +1026,14 @@ export default function App() {
               </div>
               {h2hTrend.length > 0 && (
                 <div className="h-64 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={h2hTrend}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#1E2536" />
-                      <XAxis dataKey="round" stroke="#64748B" />
-                      <YAxis reversed domain={[1, 20]} stroke="#64748B" />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Legend />
-                      <Line type="monotone" dataKey={driverA.Driver.code || 'A'} stroke="#3671C6" strokeWidth={2.5} />
-                      <Line type="monotone" dataKey={driverB.Driver.code || 'B'} stroke="#FF8000" strokeWidth={2.5} />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <Suspense fallback={<div className="h-64 animate-pulse bg-[#0B0D12] rounded-lg" />}>
+                    <DashboardCharts
+                      type="head-to-head"
+                      data={h2hTrend}
+                      driverA={driverA}
+                      driverB={driverB}
+                    />
+                  </Suspense>
                 </div>
               )}
             </div>
@@ -1093,7 +1054,7 @@ export default function App() {
                 >
                   {sessions.map((s) => (
                     <option key={s.session_key} value={s.session_key}>
-                      {s.country_name} — {s.location}
+                      {s.country_name} ” {s.location}
                     </option>
                   ))}
                 </select>
