@@ -13,4 +13,5 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: ALLOWED_ORIGINS
-        value: https://your-vercel-app.vercel.app
+        value: https://apex-grid-eight.vercel.app
+
