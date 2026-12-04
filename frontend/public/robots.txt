@@ -1,0 +1,4 @@
+﻿User-agent: *
+Allow: /
+
+Sitemap: https://apex-grid-eight.vercel.app/sitemap.xml
